@@ -1,0 +1,22 @@
+[Unit]
+Description=Daily Prometheus metric rollup
+Documentation=file:/home/sam/monitoring/exporter/README.md
+
+[Timer]
+# 00:10 local. Windows are calendar-day aligned and derived from the last
+# recorded end, so the exact fire time does not affect the data -- it only
+# needs to be a few minutes past midnight so the previous day is fully
+# scraped by the time we query it.
+OnCalendar=*-*-* 00:10:00
+
+# Fire after boot too, and run any activation missed while the box was off.
+# Safe because the script never emits a partial window for the current day.
+OnBootSec=5min
+Persistent=true
+
+# Spread the single daily query away from any other midnight jobs.
+RandomizedDelaySec=180
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

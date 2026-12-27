@@ -1,0 +1,113 @@
+apiVersion: 1
+
+# Provisioned alert rules for donatello (DGX Spark).
+# NOTE: threshold expression nodes need both the legacy `conditions` block AND
+# the SSE `expression: "A"` string, or evaluation dies with
+# "sse.parseError: no variable specified to reference for refId B".
+
+groups:
+  - orgId: 1
+    name: thermal-watch
+    folder: DGX Spark
+    interval: 30s
+    rules:
+      - uid: spark-gpu-overheat
+        title: GB10 GPU temperature above 85C
+        condition: B
+        noDataState: OK
+        execErrState: OK
+        for: 2m
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              datasource: { type: prometheus, uid: prometheus }
+              expr: max(DCGM_FI_DEV_GPU_TEMP_CELSIUS)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: "A"
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+                  operator: { type: and }
+                  query: { params: ["A"] }
+                  reducer: { type: last, params: [] }
+                  type: query
+                  visible: false
+        labels:
+          severity: critical
+          host: donatello
+        annotations:
+          summary: "GPU is overheating on donatello"
+          description: "GB10 package temperature exceeded 85C for 2 minutes. Check that the Spark has clearance and airflow."
+
+      - uid: spark-metrics-blackout
+        title: vLLM metrics stopped reporting
+        condition: B
+        noDataState: Alerting
+        execErrState: OK
+        for: 10m
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              datasource: { type: prometheus, uid: prometheus }
+              expr: up{job="vllm"}
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: "A"
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+                  operator: { type: and }
+                  query: { params: ["A"] }
+                  reducer: { type: last, params: [] }
+                  type: query
+                  visible: false
+        labels:
+          severity: warning
+          host: donatello
+        annotations:
+          summary: "vLLM has been unreachable for 10 minutes"
+          description: "Prometheus cannot scrape vLLM (crash loop or the box tripped again). If the whole machine is down, this fires shortly after it boots back up."
+
+      # Inert canary (leftover from debugging; provisioned rules can't be
+      # deleted via API once created). vector(0) returns no series ->
+      # noDataState OK -> permanently silent. Harmless to keep.
+      - uid: probe-rule
+        title: Debug probe (inert)
+        condition: A
+        noDataState: OK
+        execErrState: OK
+        for: 0s
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              datasource: { type: prometheus, uid: prometheus }
+              expr: "vector(0) < 0"
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+        labels:
+          severity: none
+        annotations:
+          summary: "inert"

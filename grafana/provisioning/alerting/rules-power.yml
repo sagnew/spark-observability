@@ -1,0 +1,52 @@
+apiVersion: 1
+
+# Independent "did the box lose mains power?" witness.
+# Outlet 6 of the Kasa strip feeds the Spark; if it drops while Prometheus
+# can still scrape the strip, that is a power event, not a scrape glitch.
+# NOTE: same threshold-expression quirk as rules-thermal.yml -- keep BOTH
+# `expression: "A"` and the legacy `conditions` block, and restart Grafana
+# after editing (file-provisioned rule changes only apply on restart).
+
+groups:
+  - orgId: 1
+    name: power-watch
+    folder: DGX Spark
+    interval: 30s
+    rules:
+      - uid: spark-outlet-power-loss
+        title: Spark outlet lost power
+        condition: B
+        noDataState: OK
+        execErrState: OK
+        for: 1m
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              datasource: { type: prometheus, uid: prometheus }
+              expr: min(kasa_outlet_on{name="spark-strip",outlet="Donatello"})
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: "A"
+              datasource: { type: __expr__, uid: __expr__ }
+              conditions:
+                - evaluator: { type: lt, params: [0.5] }
+                  operator: { type: and }
+                  query: { params: ["A"] }
+                  reducer: { type: last, params: [] }
+                  type: query
+                  visible: false
+        labels:
+          severity: critical
+          host: donatello
+        annotations:
+          summary: "Kasa outlet 6 (Donatello) switched off"
+          description: "The smart plug outlet feeding the Spark went off for 1+ minute while the strip stayed reachable. Check the plug, the outlet, or whatever turned it off (app schedule? Kasa scene?)."

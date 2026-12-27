@@ -1,0 +1,31 @@
+[Unit]
+Description=Prometheus daily metric rollup export
+Documentation=file:/home/sam/monitoring/exporter/README.md
+# Not a hard dependency: the script retries Prometheus for ~1 minute, which
+# covers the usual race at boot where docker comes up after systemd.
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=sam
+Group=sam
+Environment=PROM_URL=http://127.0.0.1:9090
+Environment=ARCHIVE_DIR=/home/sam/monitoring-archive
+# Optional overrides (URL, scrape interval, retention horizon). Note the "-" :
+# a missing file is not an error.
+EnvironmentFile=-/home/sam/monitoring/exporter/rollup.env
+ExecStart=/usr/bin/python3 /home/sam/monitoring/exporter/rollup.py
+
+# Rollups are a background batch job; never let them compete with inference.
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+# Only the archive is writable; the script directory stays read-only.
+ReadWritePaths=/home/sam/monitoring-archive
