@@ -9,12 +9,19 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
+  # One target per known vLLM model container (they run on host networking,
+  # each on its own port). A stopped model shows up=0 — that is expected; the
+  # blackout rule uses max() so it only fires when NO model is serving.
+  # When you add a model container, add its port+instance here.
   - job_name: vllm
     metrics_path: /metrics
     static_configs:
       - targets: ["host.docker.internal:8000"]
         labels:
           instance: vllm-qwen3.8-flash
+      - targets: ["host.docker.internal:8100"]
+        labels:
+          instance: vllm-qwen4-35b-uc
 
   - job_name: node
     static_configs:

@@ -59,6 +59,26 @@ channel, and the `spark-outlet-power-loss` rule — an independent witness
 that tells you why metrics went dark, from the same alert pipeline
 that dies when the machine does.
 
+## Hot-swapping models on vLLM
+
+vLLM cannot swap a base model in-process (only LoRA adapters are
+runtime-swappable), so a model change is a new container — name it
+`vllm-<model>` and give it its own port. To keep the stack observable
+across swaps:
+
+1. Register **one scrape target per model container** in
+   `prometheus/prometheus.yml` (host-network ports, `instance` label per
+   model). Stopped models showing `up=0` is expected, not an alert.
+2. The blackout rule evaluates `max(up{job="vllm"})`, so it fires only
+   when **no** model is serving — a healthy swap never pages you.
+3. Dashboards query bare metric names and expose a **Model dropdown**
+   (template variable over the `instance` label), so they follow whichever
+   model is live — and can isolate one model's history for comparison.
+4. Best swap order: start the new container, health-gate it
+   (`until curl -sf .../health`), *then* stop the old one. With
+   `gpu-memory-utilization` at 0.75 two models can't coexist anyway, so
+   stop-then-start is normal — just keep the gap under the rule's fuse.
+
 ## Gotchas that came from real scenarios
 
 These are why the provisioning files look the way they do:

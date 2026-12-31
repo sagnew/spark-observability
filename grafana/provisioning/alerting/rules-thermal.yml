@@ -62,7 +62,7 @@ groups:
             model:
               refId: A
               datasource: { type: prometheus, uid: prometheus }
-              expr: up{job="vllm"}
+              expr: max(up{job="vllm"})
               instant: true
               intervalMs: 1000
               maxDataPoints: 43200
@@ -85,7 +85,7 @@ groups:
           host: donatello
         annotations:
           summary: "vLLM has been unreachable for 10 minutes"
-          description: "Prometheus cannot scrape vLLM (crash loop or the box tripped again). If the whole machine is down, this fires shortly after it boots back up."
+          description: "No vLLM model container is being scraped (crash loop, or the box tripped again). Planned model swaps should start the new container before stopping the old one, so this never fires for a healthy swap."
 
       # Inert canary (leftover from debugging; provisioned rules can't be
       # deleted via API once created). vector(0) returns no series ->
